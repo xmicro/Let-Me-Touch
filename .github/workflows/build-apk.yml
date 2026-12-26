@@ -1,0 +1,46 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-apk.yml
+      - app/**
+      - gradle/**
+      - '*.gradle'
+      - gradle.properties
+      - gradlew
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK platform
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0"'
+      - name: Build signed debug APK
+        run: bash gradlew --no-daemon :app:assembleDebug
+      - name: Verify signature and Xposed files
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"
+          for file in java_init.list module.prop scope.list; do
+            unzip -t "$apk" "META-INF/xposed/$file"
+          done
+          cp "$apk" Let-Me-Touch-Compat.apk
+          sha256sum Let-Me-Touch-Compat.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Let-Me-Touch-Compat
+          path: Let-Me-Touch-Compat.apk
+          if-no-files-found: error
